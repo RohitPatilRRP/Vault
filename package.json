@@ -1,0 +1,25 @@
+{
+  "name": "vault-finance",
+  "version": "2.0.0",
+  "description": "Vault: self-hosted personal finance app backed by PostgreSQL with manual UI inputs and CSV/XLSX/PDF statement uploads",
+  "main": "server/index.js",
+  "scripts": {
+    "start": "node server/index.js",
+    "dev": "node --watch server/index.js",
+    "db:init": "node server/db/init.js",
+    "db:seed": "node server/db/seed.js"
+  },
+  "dependencies": {
+    "csv-parse": "^5.6.0",
+    "dotenv": "^16.4.7",
+    "express": "^4.21.2",
+    "multer": "^1.4.5-lts.1",
+    "pdf-parse": "^1.1.1",
+    "pg": "^8.13.1",
+    "xlsx": "^0.18.5"
+  },
+  "engines": {
+    "node": ">=20.0.0"
+  },
+  "license": "GPL-3.0"
+}
