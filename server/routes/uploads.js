@@ -15,6 +15,7 @@ router.post('/preview', upload.single('file'), async (req, res) => {
       originalname: req.file.originalname,
       targetKind
     });
+    console.log(`[upload/preview] ${req.file.originalname} (${parsed.fileType}): ${parsed.rows.length} rows`, parsed.meta || '');
     res.json({
       ok: true,
       filename: req.file.originalname,

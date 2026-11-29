@@ -170,7 +170,7 @@ function parseFederalBankPdf(lines, fullText) {
   const periodMatch = fullText.match(/Statement of Account for the period\s+(\d{4}-\d{2}-\d{2}|\d{1,2}[\/\-]\d{1,2}[\/\-]\d{2,4})\s+to\s+(\d{4}-\d{2}-\d{2}|\d{1,2}[\/\-]\d{1,2}[\/\-]\d{2,4})/i);
   const issueMatch = fullText.match(/Date of Issue\s*:?\s*(\d{4}-\d{2}-\d{2}|\d{1,2}[\/\-]\d{1,2}[\/\-]\d{2,4})/i);
   const availBalMatch = fullText.match(/Effective Available Balance\s*:?\s*([\d,]+\.\d{2})/i);
-  const openMatch = fullText.match(/Opening Balance\s+([\d,]+\.\d{2})\s*(Cr|Dr)?/i);
+  const openMatch = fullText.match(/Opening Balance\s*:?\s*([\d,]+\.\d{2})\s*(Cr|Dr)?/i);
 
   const meta = {
     bank: 'Federal Bank',
@@ -266,7 +266,10 @@ function parseFederalBankPdf(lines, fullText) {
       }
     }
 
-    if (!txAmt || txAmt <= 0) continue;
+    if (!txAmt || txAmt <= 0) {
+      if (bal != null) prevBalance = drcr === 'DR' ? -bal : bal;
+      continue;
+    }
 
     let direction = 'Withdrawal';
     if (prevBalance != null && bal != null) {
