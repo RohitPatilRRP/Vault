@@ -643,9 +643,12 @@ async function buildAppData() {
       cats,
       loan: loanData ? { emi: loanData.emi, outstanding: loanData.outstanding } : null,
       rewards: {
+        total: sum(rewardProgrammes.map((p) => p.val)),
         totalVal: sum(rewardProgrammes.map((p) => p.val)),
         totalPts: sum(rewardProgrammes.map((p) => p.pts)),
-        programmes: rewardProgrammes
+        programmes: rewardProgrammes,
+        balances: [],
+        months: []
       }
     },
     invest: {
