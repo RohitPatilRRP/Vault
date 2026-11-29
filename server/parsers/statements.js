@@ -182,8 +182,9 @@ function parseFederalBankPdf(lines, fullText) {
   };
 
   let prevBalance = meta.openingBalance;
-  const dateStartRe = /^(\d{1,2}[\/\-]\d{1,2}[\/\-]\d{2,4}|\d{4}-\d{2}-\d{2})(?:\s+(\d{1,2}[\/\-]\d{1,2}[\/\-]\d{2,4}|\d{4}-\d{2}-\d{2}))?(?:\s+(.*))?$/;
-  const skipRe = /^(Page \d+ of \d+|Date\s+Value Date|Statement of Account|Effective Available|Opening Balance|Closing Balance|GRAND TOTAL|Total\s)/i;
+  const dateTok = '(?:\\d{1,2}[\\/\\-](?:\\d{1,2}|[A-Za-z]{3})[\\/\\-]\\d{2,4}|\\d{4}-\\d{2}-\\d{2})';
+  const dateStartRe = new RegExp(`^(${dateTok})(?:\\s*(${dateTok}))?(?:\\s*(.*))?$`);
+  const skipRe = /^(Page \\d+ of \\d+|Date\\s*Value Date|Statement of Account|Effective Available|Opening Balance|Closing Balance|GRAND TOTAL|Total\\s)/i;
 
   // Group multi-line rows starting with a transaction date
   const blocks = [];
@@ -192,6 +193,11 @@ function parseFederalBankPdf(lines, fullText) {
     if (skipRe.test(raw)) continue;
     const m = raw.match(dateStartRe);
     if (m) {
+      // If this line is just the Value Date for the current row (before any particulars), attach it instead of starting a new row
+      if (cur && !cur.d2 && !cur.parts.length && !m[2] && !m[3]) {
+        cur.d2 = m[1];
+        continue;
+      }
       if (cur) blocks.push(cur);
       cur = { d1: m[1], d2: m[2] || null, parts: m[3] ? [m[3]] : [] };
     } else if (cur) {
@@ -205,20 +211,20 @@ function parseFederalBankPdf(lines, fullText) {
     const joined = b.parts.join(' ').replace(/\s+/g, ' ').trim();
     if (!joined || /opening balance/i.test(joined)) continue;
 
-    // Match trailing: [amount] [balance] [Cr|Dr]
+    // Match trailing: [amount] [balance] [Cr|Dr] (with or without spaces, e.g. "25.00 2439.83 Cr" or "25.002439.83Cr")
     let txAmt = 0;
     let bal = null;
     let drcr = '';
     let body = joined;
 
-    const twoNum = joined.match(/^(.*?)\s+([\d,]+\.\d{2})\s+([\d,]+\.\d{2})\s*(Cr|Dr)?\s*$/i);
+    const twoNum = joined.match(/^(.*?)\s*([\d,]+\.\d{2})\s*([\d,]+\.\d{2})\s*(Cr|Dr)?\s*$/i);
     if (twoNum) {
       body = twoNum[1].trim();
       txAmt = parseNum(twoNum[2]);
       bal = parseNum(twoNum[3]);
       drcr = (twoNum[4] || '').toUpperCase();
     } else {
-      const oneNum = joined.match(/^(.*?)\s+([\d,]+\.\d{2})\s*(Cr|Dr)?\s*$/i);
+      const oneNum = joined.match(/^(.*?)\s*([\d,]+\.\d{2})\s*(Cr|Dr)?\s*$/i);
       if (oneNum) {
         body = oneNum[1].trim();
         txAmt = parseNum(oneNum[2]);
