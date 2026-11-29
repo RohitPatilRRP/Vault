@@ -230,6 +230,36 @@ nav.tabs button.on .ms{font-variation-settings:'wght' 500}
 .qbox:focus-within{border-color:var(--ink);border-width:2px}
 .sbar .field > .ms:first-child{order:9;flex:none;width:40px;height:40px;border-radius:8px;background:var(--acc);color:#FFFFFF;display:inline-flex;align-items:center;justify-content:center;font-size:20px}
 .sbar .ph{left:18px;right:56px}
+/* Desktop & tablet responsive layout */
+.rowbtn,.seg button,.mchips button,.recent button,button.card,nav.tabs button{transition:background-color .15s ease,border-color .15s ease,color .15s ease}
+.rowbtn:hover{background:var(--well);border-radius:8px}
+button.card:hover{border-color:var(--soft)}
+.seg button:not(.on):hover,.mchips button:not(.on):hover,.recent button:hover{background:var(--well)}
+@media (min-width:720px){
+  .sheet{justify-content:center;align-items:center;padding:24px}
+  .sheet section{width:100%;max-width:580px;max-height:86dvh;border-radius:18px}
+  .sheet .grab{display:none}
+  .sheet .shead{padding:16px 16px 12px 22px}
+  .sheet .sbody{padding:0 22px 24px}
+}
+@media (min-width:840px){
+  .app{max-width:1240px;border-left:0;border-right:0}
+  .app:has(> nav.tabs){display:grid;grid-template-columns:224px minmax(0,1fr);grid-template-rows:auto minmax(0,1fr)}
+  .app:has(> nav.tabs) > header.top{grid-column:1 / -1;grid-row:1;padding:14px 24px}
+  .app:has(> nav.tabs) > nav.tabs{grid-column:1;grid-row:2;display:flex;flex-direction:column;align-items:stretch;gap:4px;padding:16px 12px;border-top:0;border-right:1px solid var(--line);overflow-y:auto}
+  .app:has(> nav.tabs) > nav.tabs button{flex-direction:row;justify-content:flex-start;gap:12px;padding:10px 14px;border-radius:10px;font-size:14px;font-weight:500}
+  .app:has(> nav.tabs) > nav.tabs button.on{background:var(--selbg);color:var(--selfg);font-weight:600}
+  .app:has(> nav.tabs) > nav.tabs button:not(.on):hover{background:var(--well);color:var(--ink)}
+  .app:has(> nav.tabs) > main{grid-column:2;grid-row:2}
+  main{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px;align-items:start;align-content:start;padding:24px 28px 40px}
+  main > :not(.card){grid-column:1 / -1}
+  main > .card:has(.big),main > .card:first-child:last-child{grid-column:1 / -1}
+  .sbar{padding:12px 28px 18px;justify-content:center}
+  .sbar .field{max-width:640px}
+}
+@media (min-width:1241px){
+  .app{border-left:1px solid var(--line);border-right:1px solid var(--line)}
+}
 </style>
 </head>
 <body>
@@ -1377,7 +1407,13 @@ document.addEventListener('input', function (ev) {
   var el = ev.target; if (!el.getAttribute || el.getAttribute('data-inp') !== 'q') return;
   S.q = el.value; var pos = el.selectionStart; render(); var i = document.getElementById('q'); if (i) { i.focus(); try { i.setSelectionRange(pos, pos); } catch (e) {} }
 });
-document.addEventListener('keydown', function (ev) { if (ev.key === 'Escape' && S.sheet) { S.sheet = null; render(); } else if (ev.key === 'Escape' && S.searchOpen) { S.searchOpen = false; S.q = ''; render(); } });
+document.addEventListener('keydown', function (ev) {
+  if (ev.key === 'Escape' && S.sheet) { S.sheet = null; render(); }
+  else if (ev.key === 'Escape' && S.searchOpen) { S.searchOpen = false; S.q = ''; render(); }
+  else if ((ev.key === '/' || ((ev.metaKey || ev.ctrlKey) && ev.key.toLowerCase() === 'k')) && !S.searchOpen && !S.sheet && !/^(INPUT|TEXTAREA|SELECT)$/.test((document.activeElement || {}).tagName)) {
+    ev.preventDefault(); openSearch();
+  }
+});
 fromHash();
 load(false);
 })();
