@@ -218,11 +218,11 @@ function parseFederalBankPdf(lines, fullText) {
     let drcr = '';
     let body = joined;
 
-    const endMatch = joined.match(/^(.*?)([\d,]+\.\d{2})\s*(Cr|Dr)\s*$/i);
+    const endMatch = joined.match(/^(.*?)([\d,]+\.\d{2})\s*(Cr|Dr)?\s*$/i);
     if (endMatch) {
       let prefix = endMatch[1];
       let tailStr = endMatch[2];
-      drcr = endMatch[3].toUpperCase();
+      drcr = (endMatch[3] || '').toUpperCase();
 
       // If tailStr contains two glued decimals (e.g. "25.002439.83"), split at the first ".XX"
       const glued = tailStr.match(/^([\d,]+\.\d{2})([\d,]+\.\d{2})$/);
