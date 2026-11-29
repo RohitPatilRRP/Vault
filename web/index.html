@@ -1467,43 +1467,7 @@ function go(tab, page, hid) {
 }
 // Going back returns to the same depth of the page it left
 var SCROLL = {};
-window.addEventListener('popstate', function () { document.addEventListener('submit', function (ev) {
-  var form = ev.target;
-  if (form.id === 'upform') {
-    ev.preventDefault();
-    var fd = new FormData(form);
-    var um = document.getElementById('up-msg');
-    if (um) um.textContent = 'Parsing statement...';
-    fetch('/api/upload/preview', { method: 'POST', body: fd })
-      .then(function (r) { return r.json(); })
-      .then(function (j) {
-        if (j.error) { if (um) um.textContent = j.error; return; }
-        S.uploadPreview = j; render();
-      })
-      .catch(function (e) { if (um) um.textContent = e.message; });
-    return;
-  }
-  var endpoint = form.getAttribute('data-form');
-  if (!endpoint) return;
-  ev.preventDefault();
-  var payload = {};
-  new FormData(form).forEach(function (val, key) { payload[key] = val; });
-  form.querySelectorAll('input[type="checkbox"]').forEach(function (cb) { payload[cb.name] = cb.checked; });
-  if (payload.fd_rate_pct != null) { payload.fd_rate = Number(payload.fd_rate_pct) / 100; delete payload.fd_rate_pct; }
-  if (form.getAttribute('data-tax')) {
-    payload.other_income = { sav: Number(payload.sav_fd || 0), ltcg: Number(payload.ltcg || 0) };
-    payload.deductions_old = { hra: Number(payload.hra || 0), c80: Number(payload.c80 || 0) };
-  }
-  var msg = document.getElementById('form-msg');
-  if (msg) msg.textContent = 'Saving...';
-  fetch(endpoint, {
-    method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(payload)
-  }).then(function (r) { return r.json(); }).then(function (j) {
-    if (j.error) { if (msg) msg.textContent = j.error; return; }
-    S.sheet = null; load(true);
-  }).catch(function (e) { if (msg) msg.textContent = e.message; });
-});
-fromHash(); S.restore = true; render(); });
+window.addEventListener('popstate', function () { fromHash(); S.restore = true; render(); });
 function fromHash() {
   var h = decodeURIComponent((location.hash || '').slice(1)), parts = h.split('/');
   S.sheet = null;
