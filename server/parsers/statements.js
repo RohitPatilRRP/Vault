@@ -166,9 +166,111 @@ function normalizeRows(rawRows, targetKind) {
     .filter((x) => x.item && x.amount > 0);
 }
 
+function parseFederalBankPdf(lines, fullText) {
+  const periodMatch = fullText.match(/Statement of Account for the period\s+(\d{4}-\d{2}-\d{2}|\d{1,2}[\/\-]\d{1,2}[\/\-]\d{2,4})\s+to\s+(\d{4}-\d{2}-\d{2}|\d{1,2}[\/\-]\d{1,2}[\/\-]\d{2,4})/i);
+  const issueMatch = fullText.match(/Date of Issue\s*:?\s*(\d{4}-\d{2}-\d{2}|\d{1,2}[\/\-]\d{1,2}[\/\-]\d{2,4})/i);
+  const availBalMatch = fullText.match(/Effective Available Balance\s*:?\s*([\d,]+\.\d{2})/i);
+  const openMatch = fullText.match(/Opening Balance\s+([\d,]+\.\d{2})\s*(Cr|Dr)?/i);
+
+  const meta = {
+    bank: 'Federal Bank',
+    periodFrom: periodMatch ? parseDate(periodMatch[1]) : null,
+    periodTo: periodMatch ? parseDate(periodMatch[2]) : null,
+    dateOfIssue: issueMatch ? parseDate(issueMatch[1]) : null,
+    effectiveBalance: availBalMatch ? parseNum(availBalMatch[1]) : null,
+    openingBalance: openMatch ? parseNum(openMatch[1]) : null
+  };
+
+  let prevBalance = meta.openingBalance;
+  const dateStartRe = /^(\d{1,2}[\/\-]\d{1,2}[\/\-]\d{2,4}|\d{4}-\d{2}-\d{2})(?:\s+(\d{1,2}[\/\-]\d{1,2}[\/\-]\d{2,4}|\d{4}-\d{2}-\d{2}))?(?:\s+(.*))?$/;
+  const skipRe = /^(Page \d+ of \d+|Date\s+Value Date|Statement of Account|Effective Available|Opening Balance|Closing Balance|GRAND TOTAL|Total\s)/i;
+
+  // Group multi-line rows starting with a transaction date
+  const blocks = [];
+  let cur = null;
+  for (const raw of lines) {
+    if (skipRe.test(raw)) continue;
+    const m = raw.match(dateStartRe);
+    if (m) {
+      if (cur) blocks.push(cur);
+      cur = { d1: m[1], d2: m[2] || null, parts: m[3] ? [m[3]] : [] };
+    } else if (cur) {
+      cur.parts.push(raw);
+    }
+  }
+  if (cur) blocks.push(cur);
+
+  const rows = [];
+  for (const b of blocks) {
+    const joined = b.parts.join(' ').replace(/\s+/g, ' ').trim();
+    if (!joined || /opening balance/i.test(joined)) continue;
+
+    // Match trailing: [amount] [balance] [Cr|Dr]
+    let txAmt = 0;
+    let bal = null;
+    let drcr = '';
+    let body = joined;
+
+    const twoNum = joined.match(/^(.*?)\s+([\d,]+\.\d{2})\s+([\d,]+\.\d{2})\s*(Cr|Dr)?\s*$/i);
+    if (twoNum) {
+      body = twoNum[1].trim();
+      txAmt = parseNum(twoNum[2]);
+      bal = parseNum(twoNum[3]);
+      drcr = (twoNum[4] || '').toUpperCase();
+    } else {
+      const oneNum = joined.match(/^(.*?)\s+([\d,]+\.\d{2})\s*(Cr|Dr)?\s*$/i);
+      if (oneNum) {
+        body = oneNum[1].trim();
+        txAmt = parseNum(oneNum[2]);
+        drcr = (oneNum[3] || '').toUpperCase();
+      }
+    }
+
+    if (!txAmt || txAmt <= 0) continue;
+
+    let direction = 'Withdrawal';
+    if (prevBalance != null && bal != null) {
+      const signedPrev = prevBalance;
+      const signedBal = drcr === 'DR' ? -bal : bal;
+      if (signedBal > signedPrev + 0.01) direction = 'Deposit';
+      else if (signedBal < signedPrev - 0.01) direction = 'Withdrawal';
+      prevBalance = signedBal;
+    } else if (bal != null) {
+      prevBalance = drcr === 'DR' ? -bal : bal;
+    }
+
+    // Extract optional HH:MM(:SS) timestamp inside particulars
+    const timeMatch = body.match(/\b(\d{1,2}:\d{2}(?::\d{2})?(?:\s*[AP]M)?)\b/i);
+    const tx_date = parseDate(b.d1);
+    const tx_timestamp = timeMatch ? `${tx_date} ${timeMatch[1]}` : tx_date;
+    const { fy, month_idx } = dateToFy(tx_date);
+
+    // Clean trailing Tran Type / Tran ID tokens (e.g. "UPI S12345678")
+    const item = body.replace(/\s+(?:UPI|NEFT|IMPS|RTGS|TFR|CLG|CASH|ATM|POS|INT|CHQ)\s+[A-Z0-9\-\/]+$/i, '').trim() || body;
+
+    if (direction === 'Withdrawal') {
+      rows.push({
+        tx_date,
+        tx_timestamp,
+        fy,
+        month_idx,
+        category: guessCategory(item),
+        item,
+        amount: txAmt,
+        is_fixed: /emi|rent|sip|insurance|broadband|wifi/i.test(item),
+        balance_after: bal
+      });
+    }
+  }
+
+  meta.closingBalance = prevBalance != null ? prevBalance : meta.effectiveBalance;
+  return { meta, rows };
+}
+
 async function parsePdfStatement(buffer, targetKind) {
   const data = await pdfParse(buffer);
-  const lines = String(data.text || '').split(/\r?\n/).map((l) => l.trim()).filter(Boolean);
+  const fullText = String(data.text || '');
+  const lines = fullText.split(/\r?\n/).map((l) => l.trim()).filter(Boolean);
 
   if (targetKind === 'payslips') {
     const findAmt = (re) => {
@@ -186,10 +288,15 @@ async function parsePdfStatement(buffer, targetKind) {
     const deductions = findAmt(/total\s*deduction/i);
     const tds = findAmt(/income\s*tax|tds/i);
     const pf_employee = findAmt(/\b(epf|pf|provident\s*fund)\b/i);
-    return [{ pay_date, fy, month_idx, employer: 'Primary Employer', gross, deductions, tds, pf_employee }];
+    return { meta: null, rows: [{ pay_date, fy, month_idx, employer: 'Primary Employer', gross, deductions, tds, pf_employee }] };
   }
 
-  // Bank / card PDF statement: match lines starting with a date and ending with an amount
+  // Detect Federal Bank PDF format
+  if (/federal\s*bank|FDRLINBB|Statement of Account for the period/i.test(fullText)) {
+    return parseFederalBankPdf(lines, fullText);
+  }
+
+  // Generic bank / card PDF statement: match lines starting with a date and ending with an amount
   const rows = [];
   const rowRe = /^(\d{1,2}[\/\-](?:\d{1,2}|[A-Za-z]{3})[\/\-]\d{2,4})\s+(.+?)\s+([\d,]+\.\d{2}|\d{3,})(?:\s+(?:Dr|Cr|DR|CR))?(?:\s+[\d,]+\.\d{2})?$/;
   for (const l of lines) {
@@ -200,22 +307,22 @@ async function parsePdfStatement(buffer, targetKind) {
     const item = m[2].replace(/\s+/g, ' ').trim();
     const amount = parseNum(m[3]);
     if (item && amount > 0) {
-      rows.push({ tx_date, fy, month_idx, category: guessCategory(item), item, amount, is_fixed: /emi|rent/i.test(item) });
+      rows.push({ tx_date, tx_timestamp: tx_date, fy, month_idx, category: guessCategory(item), item, amount, is_fixed: /emi|rent/i.test(item) });
     }
   }
-  return rows;
+  return { meta: null, rows };
 }
 
 async function parseStatementFile({ buffer, originalname, targetKind }) {
   const ext = String(originalname || '').split('.').pop().toLowerCase();
   if (ext === 'pdf') {
-    const rows = await parsePdfStatement(buffer, targetKind);
-    return { fileType: 'pdf', targetKind, rows };
+    const parsed = await parsePdfStatement(buffer, targetKind);
+    return { fileType: 'pdf', targetKind, meta: parsed.meta, rows: parsed.rows };
   }
   if (['csv', 'txt', 'xlsx', 'xls'].includes(ext)) {
     const raw = rowsFromTabular(buffer, ext);
     const rows = normalizeRows(raw, targetKind);
-    return { fileType: ext, targetKind, rows };
+    return { fileType: ext, targetKind, meta: null, rows };
   }
   throw new Error(`Unsupported file type ".${ext}". Please upload CSV, XLSX, XLS, or PDF.`);
 }

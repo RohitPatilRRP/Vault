@@ -20,6 +20,7 @@ router.post('/preview', upload.single('file'), async (req, res) => {
       filename: req.file.originalname,
       fileType: parsed.fileType,
       targetKind: parsed.targetKind,
+      meta: parsed.meta || null,
       totalRows: parsed.rows.length,
       rows: parsed.rows
     });
@@ -30,7 +31,7 @@ router.post('/preview', upload.single('file'), async (req, res) => {
 
 router.post('/commit', async (req, res) => {
   try {
-    const { filename = 'upload', fileType = 'csv', targetKind = 'expenses', rows = [] } = req.body;
+    const { filename = 'upload', fileType = 'csv', targetKind = 'expenses', meta = null, updateBalance = true, rows = [] } = req.body;
     if (!Array.isArray(rows) || !rows.length) return res.status(400).json({ error: 'No rows to import' });
 
     const inserted = await withTx(async (client) => {
@@ -96,10 +97,20 @@ router.post('/commit', async (req, res) => {
         }
       }
 
+      if (updateBalance && meta && meta.bank && meta.effectiveBalance != null) {
+        const key = `${meta.bank} Savings|${meta.bank}|Savings account|1`;
+        await client.query(
+          `INSERT INTO holdings(holding_key, name, grp, cls, custodian, vehicle, purpose, liquidity, val, prev_val)
+           VALUES($1,$2,'Asset','Cash',$3,'Savings account','Safety','Tier 1',$4,$4)
+           ON CONFLICT (holding_key) DO UPDATE SET prev_val = holdings.val, val = EXCLUDED.val, updated_at = NOW()`,
+          [key, `${meta.bank} Savings`, meta.bank, Number(meta.effectiveBalance)]
+        );
+      }
+
       await client.query(
         `INSERT INTO statement_uploads(filename, file_type, target_kind, row_count, summary)
          VALUES($1,$2,$3,$4,$5)`,
-        [filename, fileType, targetKind, count, JSON.stringify({ imported: count })]
+        [filename, fileType, targetKind, count, JSON.stringify({ imported: count, meta })]
       );
       return count;
     });

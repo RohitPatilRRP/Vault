@@ -1400,8 +1400,17 @@ function uploadSheet() {
     '</div><button type="submit" class="btn sec">Parse & Preview</button></form>';
   var prev = '';
   if (up && up.rows) {
-    var cols = up.rows.length ? Object.keys(up.rows[0]).slice(0, 5) : [];
-    prev = '<div style="margin-top:14px"><div class="grp"><span class="sh">Preview · ' + up.rows.length + ' rows from ' + esc(up.filename) + '</span>' +
+    var m = up.meta, metaBox = '';
+    if (m) {
+      var parts = [];
+      if (m.bank) parts.push('<b>' + esc(m.bank) + '</b>');
+      if (m.periodFrom && m.periodTo) parts.push('Period: ' + day(m.periodFrom) + ' – ' + day(m.periodTo));
+      if (m.dateOfIssue) parts.push('Issued: ' + day(m.dateOfIssue));
+      if (m.effectiveBalance != null) parts.push('Balance: ' + inr(m.effectiveBalance));
+      if (parts.length) metaBox = '<div class="box b" style="margin:0 0 12px">' + parts.join(' · ') + '</div>';
+    }
+    var cols = up.rows.length ? Object.keys(up.rows[0]).filter(function (c) { return c !== 'fy' && c !== 'month_idx' && c !== 'is_fixed' && c !== 'balance_after'; }).slice(0, 5) : [];
+    prev = '<div style="margin-top:14px">' + metaBox + '<div class="grp"><span class="sh">Preview · ' + up.rows.length + ' rows from ' + esc(up.filename) + '</span>' +
       (up.rows.length ? '<button type="button" class="btn" style="width:auto;padding:0 16px;min-height:36px;font-size:13px" data-act="commitupload">Import ' + up.rows.length + ' rows</button>' : '') + '</div>';
     if (up.rows.length) {
       prev += '<div style="overflow-x:auto"><table class="ptbl"><thead><tr>' + cols.map(function (c) { return '<th>' + esc(c) + '</th>'; }).join('') + '<th></th></tr></thead><tbody>' +
