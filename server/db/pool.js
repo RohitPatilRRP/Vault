@@ -3,8 +3,12 @@ require('dotenv').config();
 
 const connectionString =
   process.env.DATABASE_URL || 'postgres://vault:vault_password@localhost:5432/vault';
+const pgSchema = (process.env.PGSCHEMA || 'public').replace(/[^a-zA-Z0-9_]/g, '');
 
-const pool = new Pool({ connectionString });
+const pool = new Pool({
+  connectionString,
+  options: `-c search_path=${pgSchema},public`
+});
 
 pool.on('error', (err) => {
   console.error('Unexpected PostgreSQL pool error:', err.message);
@@ -29,4 +33,4 @@ async function withTx(fn) {
   }
 }
 
-module.exports = { pool, query, withTx };
+module.exports = { pool, query, withTx, pgSchema };

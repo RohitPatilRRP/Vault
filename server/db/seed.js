@@ -164,12 +164,19 @@ async function seedFromDemo({ force = false } = {}) {
       const fyStart = p.y || fyToStartYear(p.fy);
       for (let i = 0; i < (p.months || []).length; i++) {
         const m = p.months[i];
-        if (!m || (!m.gross && !m.ded && !m.tds)) continue;
+        if (!m || (!m.gross && !m.ded_ && !m.tds)) continue;
+        const dedTotal = typeof m.ded_ === 'number' ? m.ded_ : (typeof m.ded === 'number' ? m.ded : 0);
+        const dedLines = Array.isArray(m.ded) ? m.ded : [];
+        const earnLines = Array.isArray(m.earn) ? m.earn : [];
+        const pfLine = dedLines.find((x) => /pf|provident/i.test(String(x[0])));
+        const pfAmt = typeof m.pf === 'number' ? m.pf : (pfLine ? Number(pfLine[1] || 0) : 0);
+        const lines = earnLines.map((x) => ({ sec: 'e', item: x[0], v: x[1] }))
+          .concat(dedLines.map((x) => ({ sec: 'd', item: x[0], v: x[1] })));
         await client.query(
           `INSERT INTO payslips(fy, month_idx, pay_date, employer, gross, deductions, tds, pf_employee, lines, source)
            VALUES($1,$2,$3,'Primary Employer',$4,$5,$6,$7,$8,'seed')
            ON CONFLICT (fy, month_idx, employer) DO NOTHING`,
-          [p.fy, i, monthIdxToDate(fyStart, i), m.gross || 0, m.ded || 0, m.tds || 0, m.pf || 0, JSON.stringify(m.lines || [])]
+          [p.fy, i, monthIdxToDate(fyStart, i), m.gross || 0, dedTotal, m.tds || 0, pfAmt, JSON.stringify(lines)]
         );
       }
     }
