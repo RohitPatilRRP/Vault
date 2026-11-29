@@ -1409,13 +1409,13 @@ function uploadSheet() {
       if (m.effectiveBalance != null) parts.push('Balance: ' + inr(m.effectiveBalance));
       if (parts.length) metaBox = '<div class="box b" style="margin:0 0 12px">' + parts.join(' · ') + '</div>';
     }
-    var cols = up.rows.length ? Object.keys(up.rows[0]).filter(function (c) { return c !== 'fy' && c !== 'month_idx' && c !== 'is_fixed' && c !== 'balance_after'; }).slice(0, 5) : [];
+    var cols = up.rows.length ? Object.keys(up.rows[0]).filter(function (c) { return c !== 'fy' && c !== 'month_idx' && c !== 'is_fixed' && c !== 'balance_after' && c !== 'tx_date'; }).slice(0, 5) : [];
     prev = '<div style="margin-top:14px">' + metaBox + '<div class="grp"><span class="sh">Preview · ' + up.rows.length + ' rows from ' + esc(up.filename) + '</span>' +
       (up.rows.length ? '<button type="button" class="btn" style="width:auto;padding:0 16px;min-height:36px;font-size:13px" data-act="commitupload">Import ' + up.rows.length + ' rows</button>' : '') + '</div>';
     if (up.rows.length) {
-      prev += '<div style="overflow-x:auto"><table class="ptbl"><thead><tr>' + cols.map(function (c) { return '<th>' + esc(c) + '</th>'; }).join('') + '<th></th></tr></thead><tbody>' +
+      prev += '<div style="overflow-x:auto"><table class="ptbl"><thead><tr>' + cols.map(function (c) { return '<th>' + esc(c === 'tx_timestamp' ? 'Timestamp' : c) + '</th>'; }).join('') + '<th></th></tr></thead><tbody>' +
         up.rows.slice(0, 50).map(function (r, idx) {
-          return '<tr>' + cols.map(function (c) { return '<td>' + esc(String(r[c] ?? '')) + '</td>'; }).join('') +
+          return '<tr>' + cols.map(function (c) { return '<td>' + (c === 'amount' || c === 'gross' || c === 'total_amount' || c === 'gross_amount' ? inr(r[c]) : esc(String(r[c] ?? ''))) + '</td>'; }).join('') +
             '<td><button type="button" class="ib" style="width:28px;height:28px" data-act="deluploadrow" data-v="' + idx + '"><span class="ms" style="font-size:16px">close</span></button></td></tr>';
         }).join('') + '</tbody></table></div>';
       if (up.rows.length > 50) prev += '<p class="small">Showing first 50 of ' + up.rows.length + ' rows.</p>';

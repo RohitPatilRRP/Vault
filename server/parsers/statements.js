@@ -211,57 +211,54 @@ function parseFederalBankPdf(lines, fullText) {
     const joined = b.parts.join(' ').replace(/\s+/g, ' ').trim();
     if (!joined || /opening balance/i.test(joined)) continue;
 
-    // Match trailing: [amount] [balance] [Cr|Dr]
-    // Note: pdf-parse often glues Tran ID digits to txAmt and txAmt to balance (e.g. "S1393126125.002439.83Cr").
+    // Match trailing: [txAmt] [balance] [Cr|Dr]
+    // Explicitly match BOTH ".XX" decimals so txAmt's decimals never bleed into balance.
     let txAmt = 0;
     let bal = null;
     let drcr = '';
     let body = joined;
 
-    const endMatch = joined.match(/^(.*?)([\d,]+\.\d{2})\s*(Cr|Dr)?\s*$/i);
-    if (endMatch) {
-      let prefix = endMatch[1];
-      let tailStr = endMatch[2];
-      drcr = (endMatch[3] || '').toUpperCase();
+    const twoDec = joined.match(/^(.*?)(\d[\d,]*\.\d{2})\s*(\d[\d,]*\.\d{2})\s*(Cr|Dr)?\s*$/i);
+    if (twoDec) {
+      let prefix = twoDec[1];
+      let rawAmt = twoDec[2];
+      bal = parseNum(twoDec[3]);
+      drcr = (twoDec[4] || '').toUpperCase();
 
-      // If tailStr contains two glued decimals (e.g. "25.002439.83"), split at the first ".XX"
-      const glued = tailStr.match(/^([\d,]+\.\d{2})([\d,]+\.\d{2})$/);
-      if (glued) {
-        prefix += glued[1];
-        tailStr = glued[2];
+      // Separate Federal Bank Tran ID (e.g. "S13931261" or "TFRS13931261") if glued to rawAmt
+      const gluedTran = (prefix + rawAmt).match(/^(.*?(?:TFR|FT|CASH|UPI|NEFT|IMPS|RTGS|CLG)?\s*[A-Z]\d{8})(\d[\d,]*\.\d{2})$/i);
+      if (gluedTran) {
+        prefix = gluedTran[1];
+        rawAmt = gluedTran[2];
       }
 
-      // If prevBalance is known, find the exact balance suffix in tailStr or use tailStr
-      bal = parseNum(tailStr);
       if (prevBalance != null) {
-        // Check if prefix ends with expected |bal - prevBalance|
-        const expected = Math.abs((drcr === 'DR' ? -bal : bal) - prevBalance);
+        const signedBal = drcr === 'DR' ? -bal : bal;
+        const expected = Math.abs(signedBal - prevBalance);
         const expNoComma = expected.toFixed(2);
         const expComma = expected.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
         const expUs = expected.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
-        const suf = [expNoComma, expComma, expUs].find((s) => prefix.trimEnd().endsWith(s));
+        const combined = prefix + rawAmt;
+        const suf = [expNoComma, expComma, expUs].find((s) => combined.trimEnd().endsWith(s));
         if (suf) {
           txAmt = expected;
-          const idx = prefix.lastIndexOf(suf);
-          body = prefix.slice(0, idx).trim();
+          body = combined.slice(0, combined.lastIndexOf(suf)).trim();
         } else {
-          // Fallback: take a separated decimal before balance, or compute from balance delta
-          const sepAmt = prefix.match(/^(.*?\s)([\d,]+\.\d{2})\s*$/);
-          if (sepAmt) {
-            body = sepAmt[1].trim();
-            txAmt = parseNum(sepAmt[2]);
-          } else {
-            body = prefix.trim();
-            txAmt = expected;
-          }
+          txAmt = parseNum(rawAmt);
+          body = prefix.trim();
         }
       } else {
-        const sepAmt = prefix.match(/^(.*?\s)([\d,]+\.\d{2})\s*$/);
-        if (sepAmt) {
-          body = sepAmt[1].trim();
-          txAmt = parseNum(sepAmt[2]);
-        } else {
-          body = prefix.trim();
+        txAmt = parseNum(rawAmt);
+        body = prefix.trim();
+      }
+    } else {
+      const oneDec = joined.match(/^(.*?\s)(\d[\d,]*\.\d{2})\s*(Cr|Dr)?\s*$/i);
+      if (oneDec) {
+        body = oneDec[1].trim();
+        bal = parseNum(oneDec[2]);
+        drcr = (oneDec[3] || '').toUpperCase();
+        if (prevBalance != null) {
+          txAmt = Math.abs((drcr === 'DR' ? -bal : bal) - prevBalance);
         }
       }
     }
