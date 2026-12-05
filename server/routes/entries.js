@@ -91,6 +91,32 @@ router.post('/expenses', async (req, res) => {
   }
 });
 
+router.patch('/expenses/:id', async (req, res) => {
+  try {
+    const { category, item, amount } = req.body;
+    const r = await query(
+      `UPDATE expenses SET
+         category = COALESCE($1, category),
+         item = COALESCE($2, item),
+         amount = COALESCE($3, amount)
+       WHERE id = $4 RETURNING *`,
+      [category || null, item || null, amount != null ? Number(amount) : null, Number(req.params.id)]
+    );
+    res.json({ ok: true, row: r.rows[0] });
+  } catch (err) {
+    res.status(500).json({ error: err.message });
+  }
+});
+
+router.delete('/expenses/:id', async (req, res) => {
+  try {
+    await query('DELETE FROM expenses WHERE id = $1', [Number(req.params.id)]);
+    res.json({ ok: true });
+  } catch (err) {
+    res.status(500).json({ error: err.message });
+  }
+});
+
 // Payslips
 router.post('/payslips', async (req, res) => {
   try {

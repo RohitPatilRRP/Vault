@@ -6,7 +6,9 @@ const router = express.Router();
 
 router.get('/app-data', async (req, res) => {
   try {
-    const data = await buildAppData();
+    const from = /^\d{4}-\d{2}-\d{2}$/.test(req.query.from || '') ? req.query.from : null;
+    const to = /^\d{4}-\d{2}-\d{2}$/.test(req.query.to || '') ? req.query.to : null;
+    const data = await buildAppData({ from, to });
     res.json(data);
   } catch (err) {
     console.error('Error building app data:', err);

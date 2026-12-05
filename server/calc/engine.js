@@ -26,7 +26,7 @@ function groupBySum(items, keyFn, valFn) {
     .sort((a, b) => b.v - a.v);
 }
 
-async function buildAppData() {
+async function buildAppData({ from = null, to = null } = {}) {
   const now = new Date();
   const todayStr = now.toISOString().slice(0, 10);
   const fyInfo = currentFyInfo(now);
@@ -236,7 +236,29 @@ async function buildAppData() {
   ].filter((s) => s.fy > 0 || s.kind === 'salary');
 
   // --- Spend ---
-  const fyExpenses = expensesRes.rows.filter((e) => e.fy === curFy);
+  const hasRange = Boolean(from || to);
+  const inRange = (d) => {
+    const k = dayKey(d);
+    if (from && k < from) return false;
+    if (to && k > to) return false;
+    return true;
+  };
+  const fyExpenses = hasRange
+    ? expensesRes.rows.filter((e) => inRange(e.tx_date))
+    : expensesRes.rows.filter((e) => e.fy === curFy);
+  const spendTxs = fyExpenses
+    .slice()
+    .sort((a, b) => (dayKey(a.tx_date) < dayKey(b.tx_date) ? 1 : -1) || b.id - a.id)
+    .slice(0, 200)
+    .map((e) => ({
+      id: e.id,
+      k: dayKey(e.tx_date),
+      cat: e.category,
+      item: e.item,
+      v: Number(e.amount || 0),
+      fixed: Boolean(e.is_fixed)
+    }));
+  const rangeTotal = sum(fyExpenses.map((e) => e.amount));
   const spendMonthTot = new Array(12).fill(0);
   const catMap = {};
   for (const e of fyExpenses) {
@@ -588,6 +610,7 @@ async function buildAppData() {
   return {
     at: now.getTime(),
     today: todayStr,
+    range: { from, to },
     closeLabel,
     sheetName: 'PostgreSQL',
     sheetUrl: '#postgres',
@@ -639,6 +662,8 @@ async function buildAppData() {
       ytdPlanned: sum(spendMonthTot),
       totalCell: '',
       ytd: spendYtd,
+      rangeTotal,
+      txs: spendTxs,
       monthTot: spendMonthTot,
       cats,
       loan: loanData ? { emi: loanData.emi, outstanding: loanData.outstanding } : null,
